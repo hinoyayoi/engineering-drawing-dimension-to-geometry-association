@@ -1,0 +1,12 @@
+/data/
+/outputs/
+/runs/
+*.dwg
+*.dxf
+.env
+.env.local
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+Thumbs.db
