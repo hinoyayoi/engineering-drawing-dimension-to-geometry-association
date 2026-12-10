@@ -1,6 +1,6 @@
-"""从命令行运行批量样图工作流。
+"""从命令行运行线段编号和基线对比。
 
-Run the batch drawing workflow from the command line.
+Run line numbering and baseline comparison from the command line.
 """
 
 import argparse
@@ -14,10 +14,10 @@ def main() -> int:
 
     Handle CLI arguments and print the report path and failure count.
     """
-    parser = argparse.ArgumentParser(description="Run vector PDF cases and generate a comparison report.")
+    parser = argparse.ArgumentParser(description="Number vector PDF lines and compare geometry with a baseline.")
     parser.add_argument("--input", type=Path, default=Path("data"), help="One PDF or a directory of PDFs.")
     parser.add_argument("--output", type=Path, default=Path("outputs/cases"), help="Directory for the new run.")
-    parser.add_argument("--baseline", type=Path, help="Optional output directory from a previous run.")
+    parser.add_argument("--baseline", type=Path, help="Previous geometry run directory for comparison.")
     args = parser.parse_args()
     try:
         records = run_cases(args.input, args.output, args.baseline)

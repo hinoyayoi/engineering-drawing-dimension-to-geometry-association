@@ -3,6 +3,8 @@
 Extract PDF paths, line segment anchors, and page coordinate transforms.
 """
 
+from drawing_association.geometry.page_coordinates import page_display_coordinates
+
 
 # 坐标和 JSON 中声明的精度共用此位数，保证两者一致。
 # Use the same decimal precision for coordinates and their JSON metadata.
@@ -71,32 +73,9 @@ def extract_page(page, source_page):
                     })
                 previous = end
 
-    # 页面坐标以旋转后 MediaBox 左上角为原点，经仿射变换回到原 PDF 坐标。
-    # Map the rotated MediaBox's top-left coordinates to the original PDF with an affine transform.
-    left, bottom, right, top = map(float, source_page.mediabox)
-    page_to_pdf = {
-        0: (1, 0, 0, -1, left, top),
-        90: (0, 1, 1, 0, left, bottom),
-        180: (-1, 0, 0, 1, right, bottom),
-        270: (0, -1, -1, 0, right, top),
-    }[page.rotation]
-    # 旋转和翻转部分为正交变换，减去平移后用转置将裁剪框映射到页面坐标。
-    # Subtract the translation and transpose the orthogonal part to map the crop box to page coordinates.
-    a, b, c, d, e, f = page_to_pdf
-    crop_points = [
-        (a * (float(x) - e) + b * (float(y) - f), c * (float(x) - e) + d * (float(y) - f))
-        for x, y in (source_page.cropbox.lower_left, source_page.cropbox.upper_right)
-    ]
-    crop_x, crop_y = zip(*crop_points)
     return {
         "page_index": page.page_number - 1,
-        "rotation_degrees": page.rotation,
-        "size": (page.width, page.height),
-        "visible_box": (
-            max(0, min(crop_x)), max(0, min(crop_y)), min(page.width, max(crop_x)), min(page.height, max(crop_y))
-        ),
-        "points_per_pdf_unit": float(source_page.user_unit),
-        "page_to_source_pdf_matrix": page_to_pdf,
+        **page_display_coordinates(page, source_page),
         "text_character_count": len(page.chars),
         "paths": paths,
         "line_segments": segments,

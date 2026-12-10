@@ -21,45 +21,67 @@ Engineering Drawing Dimension-to-Geometry Association
 | 目录 | 职责 |
 | --- | --- |
 | `drawing_association/geometry/` | 提取 PDF 路径，生成线段和锚点 |
-| `drawing_association/evaluation/` | 比较基线与本次运行的页级数据 |
+| `drawing_association/annotations/` | 提取并组合 PDF 文字，运行本地 OCR，合并候选 |
+| `drawing_association/evaluation/` | 比较几何基线，核对 OCR 结果与人工参考 |
 | `drawing_association/visualization/` | 生成编号叠图、页面预览和 HTML 报告 |
 | `drawing_association/workflows/` | 编排单图提取和批量运行 |
-| `scripts/` | 批量运行命令行入口 |
+| `scripts/` | 几何编号、标注 OCR 和联合运行的命令行入口 |
+| `requirements/` | 按运行方式组织 Python 依赖 |
 | `tools/` | 兼容已有单图提取命令 |
 | `tests/` | 回归测试 |
 
-## 运行几何编号 PoC
+## 运行与验收
+
+从仓库根目录运行。默认递归处理 `data/`，也可以指定一个 PDF。
+
+| 运行方式 | 依赖 | 默认报告 |
+| --- | --- | --- |
+| 几何编号 | Python 3.10 或更新版本，`requirements/base.txt` | `outputs/cases/report.html` |
+| 标注 OCR | Python 3.11 或更新版本，`requirements/ocr.txt` | `outputs/annotation-ocr/report.html` |
+| 联合运行 | Python 3.11 或更新版本，`requirements/ocr.txt` | `outputs/all/report.html` |
+
+`requirements/ocr.txt` 引用基础依赖，可以直接安装。
 
 ### Windows PowerShell
 
-在仓库根目录运行以下命令，处理一张样图并打开报告。
-
 ```powershell
 .\scripts\run_cases.ps1 -InputPath .\data\poc.pdf -OpenReport
+.\scripts\run_ocr.ps1 -InputPath .\data\poc.pdf -OpenReport
+.\scripts\run_all.ps1 -InputPath .\data\poc.pdf -OpenReport
 ```
 
-脚本会自动复用项目内的 `.venv`，缺少环境时用 Windows 的 `py` 启动器创建。首次运行及 `requirements.txt` 变化时会安装依赖。
-
-省略 `-InputPath` 时递归处理 `data/`，默认将报告写入 `outputs/cases/report.html`。用 `-OutputPath` 指定输出目录，用 `-BaselinePath` 指定基线目录。相对路径以仓库根目录为准。
+脚本会复用项目内的 `.venv`，缺少环境时用 Windows 的 `py` 启动器创建，并按运行方式安装依赖。使用 `-OutputPath` 指定输出目录，`-BaselinePath` 指定几何基线，`-ReferencePath` 指定单图 OCR 人工参考。相对路径以仓库根目录为准。
 
 如果 Windows PowerShell 的执行策略阻止直接运行脚本，可以用以下命令。这里的执行策略只对新启动的 PowerShell 进程生效。
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cases.ps1 -InputPath .\data\poc.pdf -OpenReport
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_all.ps1 -InputPath .\data\poc.pdf -OpenReport
 ```
 
 ### Python 命令
 
-使用 Python 3.10 或更新版本。在仓库根目录执行命令，按目录运行一批 PDF 样图。脚本会递归读取 `data/`，也可以用 `--input data/poc.pdf` 只运行一个文件。
+几何编号及基线对比
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -r requirements/base.txt
 python -m scripts.run_cases --output outputs/baseline
 python -m scripts.run_cases --output outputs/current --baseline outputs/baseline
 ```
 
-在浏览器中打开 `outputs/current/report.html`，逐页并排看原图和叠图。报告按相对路径匹配案例，标出页级数据相同、变化、新增和移除的案例，并列出线段及叠图编号数量。即使数量相同，坐标或锚点的变化也会标记。单个 PDF 失败时，其余案例会继续，命令以非零状态退出。机器可读结果在 `results.json`。
+标注 OCR 或联合运行
 
-每个案例目录下的 `drawing.json` 保存路径、描边线段 ID、端点和中点。坐标以旋转后页面左上角为原点，附带原始 PDF 坐标变换。`overlay.pdf` 显示间距足够的线段编号，每页省略页码前缀。单图提取仍可用 `python tools/number_drawing.py data/poc.pdf outputs/poc`。
+```sh
+python -m pip install -r requirements/ocr.txt
+python -m scripts.run_ocr --input data/poc.pdf
+python -m scripts.run_all --input data/poc.pdf
+```
 
-当前覆盖底层图元提取。曲线命令保留在原始路径中，语义轮廓重建、视图切分和尺寸关联待验证。
+联合运行时可用 `--baseline` 指定几何基线目录，例如 `outputs/baseline` 或上次联合运行的 `geometry/` 子目录。OCR 可用 `--reference` 指定单图的人工参考文件。
+
+### 查看结果
+
+- **几何编号**逐页并排显示原图和叠图。基线按相对路径匹配案例，标出坐标、锚点等页级变化。每个案例的 `drawing.json` 保存线段 ID、端点和中点，`overlay.pdf` 显示线段编号。单图提取可用 `python tools/number_drawing.py data/poc.pdf outputs/poc`。
+- **标注 OCR**可点击原图上的标注框，查看文字、来源、置信度和备选。每个案例的 `annotations.json` 保留文字与页面坐标。使用 `--reference` 或 `-ReferencePath` 时，参考 JSON 数组的每项包含 `text`、`point`（相对旋转后页面左上角）和可选的零基 `page_index`，报告逐条核对文字和位置。
+- **联合运行**在 `outputs/all/report.html` 同页展示两种结果。`geometry/` 和 `ocr/` 分别保存各阶段的报告和产物，便于独立验收。
+
+坐标以旋转后的页面左上角为原点。视图切分、纯图形符号识别及尺寸与几何的关联由后续模块处理。
