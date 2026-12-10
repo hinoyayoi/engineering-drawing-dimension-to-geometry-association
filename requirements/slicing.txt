@@ -1,0 +1,5 @@
+-r base.txt
+pypdfium2==5.15.2
+numpy==2.4.6
+scipy==1.17.1
+pillow==13.0.0

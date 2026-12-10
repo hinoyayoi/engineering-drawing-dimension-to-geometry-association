@@ -15,6 +15,7 @@ Engineering Drawing Dimension-to-Geometry Association
 1. [技术路线](docs/TECHNICAL_DESIGN.md)定义数据、处理流程和模型任务。
 2. [项目规划](docs/ROADMAP.md)列出 PoC 到模型评估的工作顺序和验收条件。
 3. [贡献规范](CONTRIBUTING.md)和 [AGENTS.md](AGENTS.md)说明如何提交变更、管理样本和验证结果。
+4. [切片工具](docs/SLICING.md)说明已实现的视图切片、输出格式和已知限制。
 
 ## 代码目录
 
@@ -22,10 +23,11 @@ Engineering Drawing Dimension-to-Geometry Association
 | --- | --- |
 | `drawing_association/geometry/` | 提取 PDF 路径，生成线段和锚点 |
 | `drawing_association/annotations/` | 提取并组合 PDF 文字，运行本地 OCR，合并候选 |
+| `drawing_association/slicing/` | 检测视图区域并导出 PNG 切片 |
 | `drawing_association/evaluation/` | 比较几何基线，核对 OCR 结果与人工参考 |
 | `drawing_association/visualization/` | 生成编号叠图、页面预览和 HTML 报告 |
 | `drawing_association/workflows/` | 编排单图提取和批量运行 |
-| `scripts/` | 几何编号、标注 OCR 和联合运行的命令行入口 |
+| `scripts/` | 几何编号、标注 OCR、视图切片和联合运行的命令行入口 |
 | `requirements/` | 按运行方式组织 Python 依赖 |
 | `tools/` | 兼容已有单图提取命令 |
 | `tests/` | 回归测试 |
@@ -39,8 +41,9 @@ Engineering Drawing Dimension-to-Geometry Association
 | 几何编号 | Python 3.10 或更新版本，`requirements/base.txt` | `outputs/cases/report.html` |
 | 标注 OCR | Python 3.11 或更新版本，`requirements/ocr.txt` | `outputs/annotation-ocr/report.html` |
 | 联合运行 | Python 3.11 或更新版本，`requirements/ocr.txt` | `outputs/all/report.html` |
+| 视图切片 | Python 3.11 或更新版本，`requirements/slicing.txt` | `outputs/slices/results.json` |
 
-`requirements/ocr.txt` 引用基础依赖，可以直接安装。
+`requirements/ocr.txt` 和 `requirements/slicing.txt` 都引用基础清单，安装时各指定一份即可。
 
 ### Windows PowerShell
 
@@ -78,10 +81,19 @@ python -m scripts.run_all --input data/poc.pdf
 
 联合运行时可用 `--baseline` 指定几何基线目录，例如 `outputs/baseline` 或上次联合运行的 `geometry/` 子目录。OCR 可用 `--reference` 指定单图的人工参考文件。
 
+视图切片
+
+```sh
+python -m pip install -r requirements/slicing.txt
+python -m scripts.run_slices --input data/poc.pdf
+python tools/slice_drawing.py data/poc.pdf outputs/poc-slices
+```
+
 ### 查看结果
 
 - **几何编号**逐页并排显示原图和叠图。基线按相对路径匹配案例，标出坐标、锚点等页级变化。每个案例的 `drawing.json` 保存线段 ID、端点和中点，`overlay.pdf` 显示线段编号。单图提取可用 `python tools/number_drawing.py data/poc.pdf outputs/poc`。
 - **标注 OCR**可点击原图上的标注框，查看文字、来源、置信度和备选。每个案例的 `annotations.json` 保留文字与页面坐标。使用 `--reference` 或 `-ReferencePath` 时，参考 JSON 数组的每项包含 `text`、`point`（相对旋转后页面左上角）和可选的零基 `page_index`，报告逐条核对文字和位置。
 - **联合运行**在 `outputs/all/report.html` 同页展示两种结果。`geometry/` 和 `ocr/` 分别保存各阶段的报告和产物，便于独立验收。
+- **视图切片**独立输出视图 PNG、整页复核叠图和 `slices.json`。参数和产物结构见[切片工具](docs/SLICING.md)。
 
-坐标以旋转后的页面左上角为原点。视图切分、纯图形符号识别及尺寸与几何的关联由后续模块处理。
+坐标以旋转后的 MediaBox 左上角为原点。纯图形符号识别及尺寸与几何的关联由后续模块处理。
