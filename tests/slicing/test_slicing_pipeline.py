@@ -19,16 +19,14 @@ from drawing_association.slicing.primitives import Primitive, TextLine
 from drawing_association.slicing.segmentation import Component
 
 
-def _component(label, bbox, index=0):
+def _component(label, bbox):
     """构造只含一条直线的组件。Build a component containing one line primitive.
 
     Args:
         label: 连通域标签。 The component label.
         bbox: 组件包围盒。 The component bounding box.
-        index: 图元编号，默认 0。 Primitive index, defaulting to 0.
     """
     primitive = Primitive(
-        index=index,
         kind="line",
         bbox=bbox,
         points=[(bbox.x0, bbox.y0), (bbox.x1, bbox.y1)],
@@ -60,8 +58,8 @@ class SlicingPipelineTest(unittest.TestCase):
 
     def test_label_component_merges_into_nearest_view(self):
         """把纯标签组件并入最近视图。Merge a label-only component into its nearest view."""
-        view = _component(1, BBox(100, 0, 300, 200), index=0)
-        label = _component(2, BBox(120, -30, 160, -5), index=1)
+        view = _component(1, BBox(100, 0, 300, 200))
+        label = _component(2, BBox(120, -30, 160, -5))
         texts = {1: [], 2: [TextLine(BBox(120, -30, 160, -5), "A-A")]}
         merged = _merge_label_components([view, label], texts, page_area=100000.0)
         self.assertEqual(merged, [view])

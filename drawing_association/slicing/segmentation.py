@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage as ndi
 
 from .boxes import BBox, union_bboxes
 from .primitives import Primitive
@@ -62,6 +61,61 @@ def build_ink_mask(
     return np.asarray(image) > 0
 
 
+def _find_label(parents: list[int], label: int) -> int:
+    """找到连通域的最早标签。Find the earliest label of a component.
+
+    Args:
+        parents: 暂定标签的父节点表。 The parent table for provisional labels.
+        label: 待查找的暂定标签。 The provisional label to resolve.
+    """
+    while parents[label] != label:
+        parents[label] = parents[parents[label]]
+        label = parents[label]
+    return label
+
+
+def _label_components(mask: np.ndarray) -> np.ndarray:
+    """按扫描顺序为相邻或对角相接的墨迹编号。Label 8-connected ink in scan order.
+
+    Args:
+        mask: 布尔墨迹占位图。 The boolean ink mask.
+    """
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    parents = [0]
+    previous: list[tuple[int, int, int]] = []
+    for row_index, row in enumerate(mask):
+        edges = np.flatnonzero(np.diff(row, prepend=False, append=False))
+        current = []
+        lower = 0
+        for left, right in zip(edges[::2], edges[1::2]):
+            label = len(parents)
+            parents.append(label)
+            # 半开区间的边界相接也算连通，保留对角相邻的墨迹。
+            # Include touching half-open boundaries so diagonal neighbors connect.
+            while lower < len(previous) and previous[lower][1] < left:
+                lower += 1
+            upper = lower
+            while upper < len(previous) and previous[upper][0] <= right:
+                neighbor = _find_label(parents, previous[upper][2])
+                parents[max(label, neighbor)] = min(label, neighbor)
+                label = min(label, neighbor)
+                upper += 1
+            current.append((left, right, label))
+            labels[row_index, left:right] = label
+        previous = current
+
+    ids = np.zeros(len(parents), dtype=np.int32)
+    next_id = 1
+    for label in range(1, len(parents)):
+        root = _find_label(parents, label)
+        if root == label:
+            ids[label] = next_id
+            next_id += 1
+        else:
+            ids[label] = ids[root]
+    return ids[labels]
+
+
 def dilate_and_label(
     mask: np.ndarray, dilation_pt: float, cell_pt: float
 ) -> np.ndarray:
@@ -73,11 +127,18 @@ def dilate_and_label(
         cell_pt: 每个像素代表的 PDF 点数。 PDF points represented by one pixel.
     """
     radius_px = max(1, int(round(dilation_pt / cell_pt)))
-    y, x = np.ogrid[-radius_px : radius_px + 1, -radius_px : radius_px + 1]
-    structure = (x * x + y * y) <= radius_px * radius_px
-    dilated = ndi.binary_dilation(mask, structure=structure)
-    labels, _ = ndi.label(dilated, structure=np.ones((3, 3), dtype=int))
-    return labels
+    rows, cols = mask.shape
+    padded = np.pad(mask, radius_px)
+    dilated = np.zeros(mask.shape, dtype=bool)
+    # 圆盘中每个偏移对应一次平移，补零避免从页边绕回。
+    # OR the shifts in the disk. Zero padding prevents wrapping around page edges.
+    for dy in range(-radius_px, radius_px + 1):
+        reach = math.isqrt(radius_px * radius_px - dy * dy)
+        top = radius_px + dy
+        for dx in range(-reach, reach + 1):
+            left = radius_px + dx
+            dilated |= padded[top : top + rows, left : left + cols]
+    return _label_components(dilated)
 
 
 def _sample_points(prim: Primitive, step_pt: float = 2.0) -> list[tuple[float, float]]:

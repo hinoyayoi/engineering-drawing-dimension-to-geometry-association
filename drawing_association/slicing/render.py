@@ -17,6 +17,19 @@ from .config import SliceConfig
 from .pipeline import PageResult
 
 
+def slice_artifact_names(page_number: int, order: int) -> tuple[str, str]:
+    """生成切片 ID 和可写入清单的相对 PNG 路径。
+
+    Return the slice ID and its manifest-relative PNG path.
+
+    Args:
+        page_number: 从 1 起算的 PDF 页码。 1-based PDF page number.
+        order: 从 1 起算的页内切片序号。 1-based slice order within the page.
+    """
+    slice_id = f"p{page_number:02d}_s{order:03d}"
+    return slice_id, f"page_{page_number:02d}/{slice_id}.png"
+
+
 def render_slice(
     page: pdfium.PdfPage,
     visible_bbox: BBox,
@@ -89,7 +102,7 @@ def render_overlay(
     for order, region in enumerate(result.slices, start=1):
         rect = px(region.bbox)
         draw.rectangle(rect, outline=(0, 90, 255), width=3)
-        label = f"p{result.page_number:02d}_s{order:03d}"
+        label, _ = slice_artifact_names(result.page_number, order)
         y = max(0, rect[1] - font_size - 2)
         draw.text((rect[0] + 4, y), label, fill=(0, 90, 255), font=font)
 
@@ -113,7 +126,7 @@ def build_manifest(
     for result in results:
         slices = []
         for order, region in enumerate(result.slices, start=1):
-            slice_id = f"p{result.page_number:02d}_s{order:03d}"
+            slice_id, png = slice_artifact_names(result.page_number, order)
             slices.append(
                 {
                     "slice_id": slice_id,
@@ -124,7 +137,7 @@ def build_manifest(
                     ],
                     "n_primitives": len(region.primitives),
                     "texts": [line.text for line in region.texts],
-                    "png": f"page_{result.page_number:02d}/{slice_id}.png",
+                    "png": png,
                 }
             )
         pages.append(

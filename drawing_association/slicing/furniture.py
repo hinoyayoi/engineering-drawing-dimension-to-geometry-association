@@ -40,23 +40,24 @@ def _is_vertical_line(prim: Primitive) -> bool:
 
 
 def detect_content_bbox(page: PageContent) -> BBox:
-    """由跨页长直线推断内图框。Infer the inner drawing frame from page-spanning long lines.
+    """由跨页长边或矩形推断内图框。Infer the inner frame from page-spanning lines or rectangles.
 
     Args:
         page: 一页的图元和尺寸。 The page's primitives and size.
     """
     width, height = page.width, page.height
     eps_x, eps_y = 0.002 * width, 0.002 * height
+    frame_width, frame_height = 0.8 * width, 0.8 * height
 
     horizontal = [
         p
         for p in page.primitives
-        if _is_horizontal_line(p) and p.bbox.width > 0.8 * width
+        if _is_horizontal_line(p) and p.bbox.width > frame_width
     ]
     vertical = [
         p
         for p in page.primitives
-        if _is_vertical_line(p) and p.bbox.height > 0.8 * height
+        if _is_vertical_line(p) and p.bbox.height > frame_height
     ]
 
     ys = sorted({round(p.bbox.y0, 1) for p in horizontal})
@@ -67,16 +68,21 @@ def detect_content_bbox(page: PageContent) -> BBox:
     left_candidates = [x for x in xs if x > eps_x]
     right_candidates = [x for x in xs if x < width - eps_x]
 
-    # 缺少完整图框时退化为 1% 页边距，仍可排除大部分页边家具。
-    # Fall back to a 1% margin when no complete frame exists.
-    if not (top_candidates and bottom_candidates and left_candidates and right_candidates):
-        return BBox(0.01 * width, 0.01 * height, 0.99 * width, 0.99 * height)
+    frames = [
+        p.bbox
+        for p in page.primitives
+        if p.kind == "rect" and p.bbox.width > frame_width and p.bbox.height > frame_height
+    ]
+    if top_candidates and bottom_candidates and left_candidates and right_candidates:
+        top, bottom = min(top_candidates), max(bottom_candidates)
+        left, right = min(left_candidates), max(right_candidates)
+        if right - left >= 0.5 * width and bottom - top >= 0.5 * height:
+            frames.append(BBox(left, top, right, bottom))
 
-    top, bottom = min(top_candidates), max(bottom_candidates)
-    left, right = min(left_candidates), max(right_candidates)
-    if right - left < 0.5 * width or bottom - top < 0.5 * height:
-        return BBox(0.01 * width, 0.01 * height, 0.99 * width, 0.99 * height)
-    return BBox(left, top, right, bottom)
+    # 内外框同时存在时取较小的一框，避免外侧页边栏进入切片。
+    # Prefer the smaller frame so the outer margin stays outside the slices.
+    fallback = BBox(0.01 * width, 0.01 * height, 0.99 * width, 0.99 * height)
+    return min(frames, key=lambda frame: frame.area, default=fallback)
 
 
 def _count_grid(page: PageContent, bbox: BBox, content: BBox) -> tuple[int, int]:
@@ -158,18 +164,13 @@ def detect_title_block(page: PageContent, content: BBox) -> BBox | None:
 
 
 def is_frame_primitive(prim: Primitive, content: BBox) -> bool:
-    """判断图元是否为落在地图框边线上的长直线。Return whether the primitive is a long line on the inner frame border.
+    """判断图元是否为内外框矩形或图框边线。Identify frame rectangles or long frame edges.
 
     Args:
         prim: 待判断的图元。 The primitive to inspect.
         content: 内图框范围。 The inner drawing frame.
     """
-    if (
-        prim.kind == "rect"
-        and prim.bbox.width > content.width + 2.0
-        and prim.bbox.height > content.height + 2.0
-        and prim.bbox.contains_bbox(content)
-    ):
+    if prim.kind == "rect" and prim.bbox.contains_bbox(content):
         return True
     if prim.bbox.height <= 2.0 and (
         abs(prim.bbox.y0 - content.y0) <= 2.0

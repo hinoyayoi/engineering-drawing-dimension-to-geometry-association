@@ -22,6 +22,7 @@ from drawing_association.slicing.render import (
     build_manifest,
     render_overlay,
     render_slice,
+    slice_artifact_names,
 )
 
 from .case_inputs import read_cases
@@ -88,9 +89,8 @@ def slice_drawing(
 
             with closing(document[index]) as render_page:
                 for order, region in enumerate(result.slices, start=1):
-                    slice_id = f"p{page_number:02d}_s{order:03d}"
-                    png_path = output_dir / f"page_{page_number:02d}" / f"{slice_id}.png"
-                    render_slice(render_page, visible_bbox, region.bbox, config.dpi, png_path)
+                    _, png = slice_artifact_names(page_number, order)
+                    render_slice(render_page, visible_bbox, region.bbox, config.dpi, output_dir / png)
                 render_overlay(
                     render_page, result, scale=2.0,
                     out_path=output_dir / f"overlay_page_{page_number:02d}.png",

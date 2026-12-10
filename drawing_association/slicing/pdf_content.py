@@ -101,16 +101,12 @@ def extract_page(page) -> PageContent:
     # Use rotated MediaBox-relative coordinates, as line numbering does.
     origin_x, origin_y = page.mediabox[:2]
     primitives: list[Primitive] = []
-    index = -1
-    # 按固定类型和解析顺序遍历，使相同输入的图元编号可复现。
-    # Traverse in fixed type and parser order so reruns produce stable indices.
     for kind, objects in (
         ("line", page.lines),
         ("rect", page.rects),
         ("curve", page.curves),
     ):
         for obj in objects:
-            index += 1
             filled = bool(obj["fill"]) and _is_dark(obj["non_stroking_color"])
             # 无描边的浅色填充不可进入聚类，否则白底边缘会连接视图。
             # Unstroked light fills would connect views through their background edges.
@@ -118,7 +114,6 @@ def extract_page(page) -> PageContent:
                 continue
             primitives.append(
                 Primitive(
-                    index=index,
                     kind=kind,
                     bbox=BBox(
                         obj["x0"] - origin_x, obj["top"] - origin_y,

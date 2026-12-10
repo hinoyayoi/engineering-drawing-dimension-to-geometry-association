@@ -15,9 +15,6 @@ from .boxes import BBox, Point
 class Primitive:
     """从 PDF 内容流提取的一条矢量路径。A vector path extracted from the PDF content stream."""
 
-    # 图元在页面内的解析顺序编号，用于稳定追踪来源。
-    # Parser-order index within the page, used to trace the source deterministically.
-    index: int
     # 路径类别：line、rect 或 curve。 Path kind: line, rect, or curve.
     kind: str
     bbox: BBox

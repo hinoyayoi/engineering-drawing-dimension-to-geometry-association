@@ -108,6 +108,30 @@ class SliceDrawingTest(unittest.TestCase):
                 for actual, expected in zip(ink.getbbox(), (8, 8, 43, 108)):
                     self.assertAlmostEqual(actual, expected, delta=2)
 
+    def test_rectangular_inner_frame_keeps_views_separate(self):
+        """单个矩形内框不会把内部视图并为一张。
+
+        Keep two views separate when the inner frame is one rectangle.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rect-frame.pdf"
+            canvas = Canvas(str(source), pagesize=(800, 500))
+            canvas.rect(30, 20, 740, 460)
+            for x in (110, 430):
+                canvas.rect(x, 185, 150, 110)
+                canvas.line(x + 20, 205, x + 55, 255)
+            canvas.save()
+            manifest = slice_drawing(source, root / "output", SliceConfig(dpi=72))
+
+            page, = manifest["pages"]
+            self.assertEqual(page["content_bbox_pt"], [30, 20, 770, 480])
+            self.assertEqual(
+                [item["geom_bbox_pt"] for item in page["slices"]],
+                [[110, 205, 260, 315], [430, 205, 580, 315]],
+            )
+            self.assertEqual([item["n_primitives"] for item in page["slices"]], [2, 2])
+
     def test_synthetic_drawing_produces_views_and_note(self):
         """确认两个视图、参数说明、标题栏排除和重复运行一致。Check two views, the note, title-block exclusion, and rerun stability."""
         with tempfile.TemporaryDirectory() as directory:

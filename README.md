@@ -86,8 +86,9 @@ python -m scripts.run_all --input data/poc.pdf
 ```sh
 python -m pip install -r requirements/slicing.txt
 python -m scripts.run_slices --input data/poc.pdf
-python tools/slice_drawing.py data/poc.pdf outputs/poc-slices
 ```
+
+同一个入口也接受目录，例如 `--input data`。当前阶段 `run_all` 汇总整页几何编号和标注 OCR，视图切片通过独立入口验收。
 
 ### 查看结果
 

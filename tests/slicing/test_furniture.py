@@ -13,7 +13,7 @@ from drawing_association.slicing.furniture import (
 from drawing_association.slicing.primitives import PageContent, Primitive, TextLine
 
 
-def _line(x0, y0, x1, y1, index=0):
+def _line(x0, y0, x1, y1):
     """构造一条直线图元。Build one line primitive.
 
     Args:
@@ -21,10 +21,8 @@ def _line(x0, y0, x1, y1, index=0):
         y0: 起点 y 坐标。 Start y coordinate.
         x1: 终点 x 坐标。 End x coordinate.
         y1: 终点 y 坐标。 End y coordinate.
-        index: 图元编号，默认 0。 Primitive index, defaulting to 0.
     """
     return Primitive(
-        index=index,
         kind="line",
         bbox=BBox(x0, y0, x1, y1),
         points=[(x0, y0), (x1, y1)],
@@ -50,10 +48,10 @@ class FurnitureTest(unittest.TestCase):
     def test_title_block_detection(self):
         """识别由薄矩形组成的空标题栏。Detect a blank title block made of narrow rectangles."""
         primitives = []
-        for index, y in enumerate(range(500, 571, 10)):
-            primitives.append(_line(600, y, 990, y, index))
-        for index, x in enumerate(range(600, 991, 50), start=100):
-            primitives.append(_line(x, 500, x, 570, index))
+        for y in range(500, 571, 10):
+            primitives.append(_line(600, y, 990, y))
+        for x in range(600, 991, 50):
+            primitives.append(_line(x, 500, x, 570))
         for primitive in primitives:
             primitive.kind = "rect"
         page = PageContent(width=1000, height=600, primitives=primitives)
@@ -70,11 +68,8 @@ class FurnitureTest(unittest.TestCase):
             BBox(80, 45, 81, 556),
             BBox(909, 45, 910, 556),
         ]
-        strips = [
-            Primitive(index, "curve", side, [])
-            for index, side in enumerate(sides)
-        ]
-        outer_border = Primitive(4, "rect", BBox(40, 20, 950, 580), [])
+        strips = [Primitive("curve", side, []) for side in sides]
+        outer_border = Primitive("rect", BBox(40, 20, 950, 580), [])
         page = PageContent(width=1000, height=600, primitives=[*strips, outer_border])
         frame = detect_content_bbox(page)
         self.assertEqual(frame, BBox(80, 45, 909, 555))

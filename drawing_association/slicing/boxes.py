@@ -23,23 +23,6 @@ class BBox:
     x1: float
     y1: float
 
-    @classmethod
-    def from_points(cls, points: Iterable[Point]) -> "BBox":
-        """由点集构造最小包围盒。Build the minimal box enclosing the given points.
-
-        Args:
-            points: 至少一个页面坐标点。 At least one page-space point.
-        """
-        pts = list(points)
-        if not pts:
-            raise ValueError("BBox.from_points() requires at least one point")
-        return cls(
-            min(p[0] for p in pts),
-            min(p[1] for p in pts),
-            max(p[0] for p in pts),
-            max(p[1] for p in pts),
-        )
-
     @property
     def width(self) -> float:
         """返回宽度。Return the width."""
